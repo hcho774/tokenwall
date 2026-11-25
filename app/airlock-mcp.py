@@ -26,6 +26,7 @@ names; mask identities, ids, emails, free text), and free-text results with rege
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -109,10 +110,11 @@ def _mask_text(text, mapping, rev, mask_res, keep_res):
         for r in MS._PII:
             vals += [m.group(0) for m in r.finditer(line)]
         vals += [v for v in rev if len(v) >= 5 and v in line]
-        for v in sorted(set(vals), key=len, reverse=True):
-            if (v and v in line and not any(r.search(v) for r in keep_res)
-                    and MS._norm(v) not in MS._STOP and len(MS._norm(v)) >= 2):
-                line = line.replace(v, MS._tok(v, mapping, rev))
+        cands = sorted({v for v in vals if v and v in line and not any(r.search(v) for r in keep_res)
+                        and MS._norm(v) not in MS._STOP and len(MS._norm(v)) >= 2}, key=len, reverse=True)
+        if cands:                                          # single pass -> reversible (see maskstream)
+            pat = re.compile("|".join(re.escape(v) for v in cands))
+            line = pat.sub(lambda m: MS._tok(m.group(0), mapping, rev), line)
         out.append(line)
     return "\n".join(out)
 

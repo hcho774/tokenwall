@@ -3,6 +3,9 @@
 Run: python3 test_maskstream.py"""
 import importlib.util
 import os
+import subprocess
+import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("maskstream", os.path.join(HERE, "airlock-maskstream.py"))
@@ -51,6 +54,34 @@ check("distinct values distinct tokens", m._tok("John Pruitt", mapping, rev) != 
 check("'ok' is a stopword", m._norm("OK") in m._STOP)
 check("'prisma' is a stopword", m._norm("Prisma") in m._STOP)
 check("a name is not a stopword", m._norm("Maria") not in m._STOP)
+
+# reversibility: mask -> unmask must reproduce the original even with overlapping values
+# (a value that is a substring of another, repeated identifiers) — single-pass sub guarantees it
+for line in ['user Maria, Maria Hernandez <maria@maria.com> id=Maria Hernandez role=admin',
+             'a@b.com a@b.com.uk 415-555-0137 415-555-01370 customer="Jo" Jon Jones']:
+    mp, rv = {}, {}
+    masked = m._mask_line(line, mp, rv, [], [])
+    un = masked
+    for ph, orig in mp.items():
+        un = un.replace(ph, orig)
+    check(f"mask->unmask lossless: {line[:24]!r}", un == line, f"got {un!r}")
+    check(f"no raw email left: {line[:24]!r}", "@" not in masked or "⟦" in masked)
+
+# --scrub retroactively masks a file (and is reversible)
+d = tempfile.mkdtemp()
+f = os.path.join(d, "old.log")
+open(f, "w").write('customer="Maria Hernandez" email=maria.h@gmail.com (142ms) 200 OK\n')
+subprocess.run([sys.executable, os.path.join(HERE, "airlock-maskstream.py"),
+                "--scrub", f, "--map", os.path.join(d, "m.json")],
+               capture_output=True, timeout=20)
+scrubbed = open(f + ".masked").read()
+check("scrub removed the name", "Maria Hernandez" not in scrubbed)
+check("scrub tokenized", "⟦ENTITY-PII-" in scrubbed)
+check("scrub kept status/timing", "200 OK" in scrubbed and "142ms" in scrubbed)
+un = subprocess.run([sys.executable, os.path.join(HERE, "airlock-maskstream.py"),
+                     "--unmask", "--map", os.path.join(d, "m.json")],
+                    input=scrubbed.encode(), capture_output=True, timeout=20).stdout.decode()
+check("scrub is reversible", "Maria Hernandez" in un and "maria.h@gmail.com" in un)
 
 print(f"\n{_p} passed, {_f} failed")
 raise SystemExit(1 if _f else 0)

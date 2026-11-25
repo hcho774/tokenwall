@@ -8,6 +8,7 @@ you can unmask.
 
   yarn start 2>&1 | airlock-maskstream > /tmp/api.log     # mask at the source
   cat masked.txt | airlock-maskstream --unmask            # restore real values (local only)
+  airlock-maskstream --scrub /tmp/old.log                 # retroactively mask an existing file/dir
 
 ZERO dependencies by default: pure Python stdlib (regex + key=value field detection + SHA-256
 tokens) — instant startup, nothing to install, so it runs fine inside a per-command hook. Logs are
@@ -21,6 +22,7 @@ Options:
   --level L          off | standard | strict   (overrides config; strict also scrubs secrets)
   --config PATH      .airlock.json (else discovered from cwd up, then ~/.airlock/config.json)
   --ner              also run the Presidio NER engine for names in free prose (optional, slower)
+  --scrub PATH       retroactively mask a file or directory; writes <file>.masked (--in-place to overwrite)
 """
 import hashlib
 import json
@@ -139,6 +141,73 @@ def _ner_spans(text, _cache={}):
     return _cache["f"](text)
 
 
+def _mask_line(text, mapping, rev, mask_res, keep_res, use_ner=False):
+    """Mask one line: field-aware key=value + built-in PII + custom/strict patterns + re-applied
+    learned values, in a single left-to-right pass (longest alternative first) so a value can't match
+    INSIDE a token we just inserted — which keeps masking fully reversible even with overlapping
+    values. Shared by the stream loop and --scrub."""
+    vals = []
+    for m in _KV.finditer(text):                       # field-aware (reliable for logs)
+        v = m.group(1) or m.group(2) or m.group(3)
+        if v:
+            vals.append(v.strip())
+    for r in mask_res:                                 # custom + strict (secrets)
+        vals += [m.group(0) for m in r.finditer(text)]
+    for r in _PII:                                     # built-in PII patterns
+        vals += [m.group(0) for m in r.finditer(text)]
+    if use_ner:                                        # optional names-in-prose
+        vals += _ner_spans(text)
+    vals += [v for v in rev if len(v) >= 5 and v in text]   # re-apply learned values -> consistency
+    cands = sorted({v for v in vals if v and v in text and not any(r.search(v) for r in keep_res)
+                    and _norm(v) not in _STOP and len(_norm(v)) >= 2}, key=len, reverse=True)
+    if cands:
+        pat = re.compile("|".join(re.escape(v) for v in cands))
+        text = pat.sub(lambda m: _tok(m.group(0), mapping, rev), text)
+    return text
+
+
+def _scrub(path, mapping, rev, mask_res, keep_res, use_ner, in_place, mp, reversible):
+    """Retroactively mask an existing file or a directory of files (logs written before Airlock, or
+    by a non-hook launch). Writes <file>.masked next to each (or overwrites with --in-place); skips
+    binary/undecodable files; same tokens + shared map as the stream, so results are consistent and
+    reversible (airlock-maskstream --unmask)."""
+    targets = []
+    if os.path.isdir(path):
+        for root, _dirs, files in os.walk(path):
+            targets += [os.path.join(root, fn) for fn in files if not fn.endswith(".masked")]
+    else:
+        targets = [path]
+    files_done, before_total = 0, len(rev)
+    for fp in targets:
+        try:
+            raw = open(fp, "rb").read()
+        except OSError:
+            continue
+        if b"\x00" in raw[:8192]:                       # binary -> skip
+            continue
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            continue
+        before = len(rev)
+        masked = "\n".join(_mask_line(ln, mapping, rev, mask_res, keep_res, use_ner)
+                           for ln in text.split("\n"))
+        if masked == text:
+            continue                                    # nothing to mask
+        out = fp if in_place else fp + ".masked"
+        try:
+            open(out, "w").write(masked)
+        except OSError as e:
+            sys.stderr.write(f"[airlock] cannot write {out}: {e}\n")
+            continue
+        files_done += 1
+        sys.stderr.write(f"[airlock] scrubbed {fp} -> {out} (+{len(rev) - before} new values)\n")
+    if reversible:
+        json.dump(mapping, open(mp, "w"))
+    sys.stderr.write(f"[airlock] scrub done: {files_done} file(s), {len(rev) - before_total} unique "
+                     f"values masked (map: {mp}).\n")
+
+
 def main():
     args = sys.argv[1:]
     mp = _map_path(args)
@@ -173,30 +242,19 @@ def main():
             sys.stdout.flush()
         return
 
-    def keep_ok(v):
-        return not any(r.search(v) for r in keep_res)
-
     rev = {v: k for k, v in mapping.items()}
+
+    if "--scrub" in args:                                  # retroactively mask a file / directory
+        i = args.index("--scrub")
+        path = args[i + 1] if i + 1 < len(args) and not args[i + 1].startswith("-") else "."
+        _scrub(path, mapping, rev, mask_res, keep_res, use_ner, "--in-place" in args, mp, reversible)
+        return
+
     n = 0
     try:
         for line in _lines():
             had_nl = line.endswith("\n")
-            text = line[:-1] if had_nl else line
-            vals = []
-            for m in _KV.finditer(text):                       # field-aware (reliable for logs)
-                v = m.group(1) or m.group(2) or m.group(3)
-                if v:
-                    vals.append(v.strip())
-            for r in mask_res:                                 # custom + strict (secrets)
-                vals += [m.group(0) for m in r.finditer(text)]
-            for r in _PII:                                     # built-in PII patterns
-                vals += [m.group(0) for m in r.finditer(text)]
-            if use_ner:                                        # optional names-in-prose
-                vals += _ner_spans(text)
-            vals += [v for v in rev if len(v) >= 5 and v in text]   # re-apply learned values -> consistency
-            for v in sorted(set(vals), key=len, reverse=True):
-                if v and v in text and keep_ok(v) and _norm(v) not in _STOP and len(_norm(v)) >= 2:
-                    text = text.replace(v, _tok(v, mapping, rev))
+            text = _mask_line(line[:-1] if had_nl else line, mapping, rev, mask_res, keep_res, use_ner)
             sys.stdout.write(text + ("\n" if had_nl else ""))
             sys.stdout.flush()
             n += 1
