@@ -1,0 +1,19 @@
+# workspace / other projects — never publish
+.gstack/
+INLINE-WRITE-AGENT-DESIGN.md
+LEGAL-INTAKE-AGENT.md
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# node / electron
+node_modules/
+app/dist/
+.DS_Store
+
+# local env / secrets
+.env
+*.key
