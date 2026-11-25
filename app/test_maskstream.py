@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for the zero-dependency log masker (airlock-maskstream). Pure stdlib — fast, no engine.
+"""Tests for the zero-dependency log masker (tokenwall-maskstream). Pure stdlib — fast, no engine.
 Run: python3 test_maskstream.py"""
 import importlib.util
 import os
@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location("maskstream", os.path.join(HERE, "airlock-maskstream.py"))
+spec = importlib.util.spec_from_file_location("maskstream", os.path.join(HERE, "tokenwall-maskstream.py"))
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 
@@ -43,7 +43,7 @@ check("phone detected", hit("415-555-0137"))
 check("ssn detected", hit("402-19-8831"))
 check("prose not PII", not hit("just some words here"))
 
-# tokens identical to the rest of Airlock (sha256('ENTITY_PII|'+value)[:8]) + consistent
+# tokens identical to the rest of Tokenwall (sha256('ENTITY_PII|'+value)[:8]) + consistent
 mapping, rev = {}, {}
 check("golden Maria", m._tok("Maria Hernandez", mapping, rev) == "⟦ENTITY-PII-3ab3a8c0⟧")
 check("golden email", m._tok("m@x.com", {}, {}) == "⟦ENTITY-PII-1909b7b7⟧")
@@ -71,14 +71,14 @@ for line in ['user Maria, Maria Hernandez <maria@maria.com> id=Maria Hernandez r
 d = tempfile.mkdtemp()
 f = os.path.join(d, "old.log")
 open(f, "w").write('customer="Maria Hernandez" email=maria.h@gmail.com (142ms) 200 OK\n')
-subprocess.run([sys.executable, os.path.join(HERE, "airlock-maskstream.py"),
+subprocess.run([sys.executable, os.path.join(HERE, "tokenwall-maskstream.py"),
                 "--scrub", f, "--map", os.path.join(d, "m.json")],
                capture_output=True, timeout=20)
 scrubbed = open(f + ".masked").read()
 check("scrub removed the name", "Maria Hernandez" not in scrubbed)
 check("scrub tokenized", "⟦ENTITY-PII-" in scrubbed)
 check("scrub kept status/timing", "200 OK" in scrubbed and "142ms" in scrubbed)
-un = subprocess.run([sys.executable, os.path.join(HERE, "airlock-maskstream.py"),
+un = subprocess.run([sys.executable, os.path.join(HERE, "tokenwall-maskstream.py"),
                      "--unmask", "--map", os.path.join(d, "m.json")],
                     input=scrubbed.encode(), capture_output=True, timeout=20).stdout.decode()
 check("scrub is reversible", "Maria Hernandez" in un and "maria.h@gmail.com" in un)

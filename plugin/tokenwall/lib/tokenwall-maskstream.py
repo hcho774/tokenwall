@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""airlock-maskstream — stream PII masking for logs / command output (Airlock for coding agents).
+"""tokenwall-maskstream — stream PII masking for logs / command output (Tokenwall for coding agents).
 
 Pipe a backend's stdout through it so the log file — and anything that reads it (your background
 grep loop, the AI agent) — only ever sees ⟦tokens⟧, never real names/emails/phones. Same value ->
 same token across the stream, so events still correlate. The token->value map stays local so only
 you can unmask.
 
-  yarn start 2>&1 | airlock-maskstream > /tmp/api.log     # mask at the source
-  cat masked.txt | airlock-maskstream --unmask            # restore real values (local only)
-  airlock-maskstream --scrub /tmp/old.log                 # retroactively mask an existing file/dir
+  yarn start 2>&1 | tokenwall-maskstream > /tmp/api.log     # mask at the source
+  cat masked.txt | tokenwall-maskstream --unmask            # restore real values (local only)
+  tokenwall-maskstream --scrub /tmp/old.log                 # retroactively mask an existing file/dir
 
 ZERO dependencies by default: pure Python stdlib (regex + key=value field detection + SHA-256
 tokens) — instant startup, nothing to install, so it runs fine inside a per-command hook. Logs are
 structured (customer="Maria Hernandez", phone=..., emails, secrets), so regex + field detection
 catch the PII without a heavy NER model. For prose-heavy masking add --ner (uses the Presidio engine
-if installed). Tokens are identical to the rest of Airlock (sha256("ENTITY_PII|"+value)[:8]).
+if installed). Tokens are identical to the rest of Tokenwall (sha256("ENTITY_PII|"+value)[:8]).
 
 Options:
   --unmask           swap ⟦tokens⟧ back to real values using the saved map
-  --map PATH         map file (default ~/.airlock/stream-map.json)
+  --map PATH         map file (default ~/.tokenwall/stream-map.json)
   --level L          off | standard | strict   (overrides config; strict also scrubs secrets)
-  --config PATH      .airlock.json (else discovered from cwd up, then ~/.airlock/config.json)
+  --config PATH      .tokenwall.json (else discovered from cwd up, then ~/.tokenwall/config.json)
   --ner              also run the Presidio NER engine for names in free prose (optional, slower)
   --scrub PATH       retroactively mask a file or directory; writes <file>.masked (--in-place to overwrite)
 """
@@ -66,7 +66,7 @@ def _norm(s):
 
 
 def _tok(val, mapping, rev):
-    """Content-keyed token, identical scheme to the rest of Airlock; guaranteed unique."""
+    """Content-keyed token, identical scheme to the rest of Tokenwall; guaranteed unique."""
     if val in rev:
         return rev[val]
     i = 0
@@ -85,13 +85,13 @@ def _load_config(args):
     paths = []
     if "--config" in args:
         paths.append(args[args.index("--config") + 1])
-    if os.environ.get("AIRLOCK_CONFIG"):
-        paths.append(os.environ["AIRLOCK_CONFIG"])
+    if os.environ.get("TOKENWALL_CONFIG"):
+        paths.append(os.environ["TOKENWALL_CONFIG"])
     d = os.getcwd()
     for _ in range(5):
-        paths.append(os.path.join(d, ".airlock.json"))
+        paths.append(os.path.join(d, ".tokenwall.json"))
         d = os.path.dirname(d)
-    paths.append(os.path.expanduser("~/.airlock/config.json"))
+    paths.append(os.path.expanduser("~/.tokenwall/config.json"))
     for p in paths:
         try:
             if p and os.path.exists(p):
@@ -107,7 +107,7 @@ def _compile(pats):
         try:
             out.append(re.compile(p))
         except re.error as e:
-            sys.stderr.write(f"[airlock] ignoring bad regex {p!r}: {e}\n")
+            sys.stderr.write(f"[tokenwall] ignoring bad regex {p!r}: {e}\n")
     return out
 
 
@@ -123,7 +123,7 @@ def _lines():
 def _map_path(args):
     if "--map" in args:
         return args[args.index("--map") + 1]
-    return os.path.expanduser("~/.airlock/stream-map.json")
+    return os.path.expanduser("~/.tokenwall/stream-map.json")
 
 
 def _ner_spans(text, _cache={}):
@@ -167,10 +167,10 @@ def _mask_line(text, mapping, rev, mask_res, keep_res, use_ner=False):
 
 
 def _scrub(path, mapping, rev, mask_res, keep_res, use_ner, in_place, mp, reversible):
-    """Retroactively mask an existing file or a directory of files (logs written before Airlock, or
+    """Retroactively mask an existing file or a directory of files (logs written before Tokenwall, or
     by a non-hook launch). Writes <file>.masked next to each (or overwrites with --in-place); skips
     binary/undecodable files; same tokens + shared map as the stream, so results are consistent and
-    reversible (airlock-maskstream --unmask)."""
+    reversible (tokenwall-maskstream --unmask)."""
     targets = []
     if os.path.isdir(path):
         for root, _dirs, files in os.walk(path):
@@ -198,13 +198,13 @@ def _scrub(path, mapping, rev, mask_res, keep_res, use_ner, in_place, mp, revers
         try:
             open(out, "w").write(masked)
         except OSError as e:
-            sys.stderr.write(f"[airlock] cannot write {out}: {e}\n")
+            sys.stderr.write(f"[tokenwall] cannot write {out}: {e}\n")
             continue
         files_done += 1
-        sys.stderr.write(f"[airlock] scrubbed {fp} -> {out} (+{len(rev) - before} new values)\n")
+        sys.stderr.write(f"[tokenwall] scrubbed {fp} -> {out} (+{len(rev) - before} new values)\n")
     if reversible:
         json.dump(mapping, open(mp, "w"))
-    sys.stderr.write(f"[airlock] scrub done: {files_done} file(s), {len(rev) - before_total} unique "
+    sys.stderr.write(f"[tokenwall] scrub done: {files_done} file(s), {len(rev) - before_total} unique "
                      f"values masked (map: {mp}).\n")
 
 

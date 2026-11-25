@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Airlock plugin SessionStart hook — make the CLI available on PATH for plugin-only users.
+"""Tokenwall plugin SessionStart hook — make the CLI available on PATH for plugin-only users.
 
 The PreToolUse hook masks automatically, but the user-facing commands it points at
-(`airlock-maskstream --unmask`, `--scrub`, and the `airlock-mcp --` MCP wrap) need the CLI on PATH,
-which only install.sh set up. This copies the bundled scripts to ~/.airlock/cli and drops launcher
+(`tokenwall-maskstream --unmask`, `--scrub`, and the `tokenwall-mcp --` MCP wrap) need the CLI on PATH,
+which only install.sh set up. This copies the bundled scripts to ~/.tokenwall/cli and drops launcher
 shims in a PATH dir, so a plugin install alone is enough. Idempotent and quiet (no stdout, so it
 never pollutes the session context); run on every SessionStart but near-instant.
 """
@@ -13,12 +13,12 @@ import sys
 root = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("CLAUDE_PLUGIN_ROOT", "")
 lib = os.path.join(root, "lib")
 home = os.path.expanduser("~")
-cli = os.path.join(home, ".airlock", "cli")
+cli = os.path.join(home, ".tokenwall", "cli")
 
 try:
     os.makedirs(cli, exist_ok=True)
     # copy the bundled scripts to a stable location (keeps the CLI fresh across plugin updates)
-    for fn in ("airlock-maskstream.py", "airlock-mcp.py", "mask-rules.json"):
+    for fn in ("tokenwall-maskstream.py", "tokenwall-mcp.py", "mask-rules.json"):
         src = os.path.join(lib, fn)
         if os.path.exists(src):
             data = open(src, "rb").read()
@@ -26,7 +26,7 @@ try:
             if not os.path.exists(dst) or open(dst, "rb").read() != data:
                 open(dst, "wb").write(data)
     # launcher shims next to the scripts
-    for tool in ("airlock-maskstream", "airlock-mcp"):
+    for tool in ("tokenwall-maskstream", "tokenwall-mcp"):
         launcher = os.path.join(cli, tool)
         want = f'#!/bin/sh\nexec python3 "{cli}/{tool}.py" "$@"\n'
         if not os.path.exists(launcher) or open(launcher).read() != want:
@@ -42,7 +42,7 @@ try:
     if linked is None:
         linked = os.path.join(home, ".local", "bin")
         os.makedirs(linked, exist_ok=True)
-    for tool in ("airlock-maskstream", "airlock-mcp"):
+    for tool in ("tokenwall-maskstream", "tokenwall-mcp"):
         dst = os.path.join(linked, tool)
         tgt = os.path.join(cli, tool)
         if not (os.path.islink(dst) and os.readlink(dst) == tgt):

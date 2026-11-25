@@ -1,14 +1,14 @@
 {
-  "name": "airlock",
+  "name": "tokenwall",
   "owner": { "name": "hcho774" },
   "metadata": {
-    "description": "Airlock — local, zero-telemetry PII masking for AI coding agents."
+    "description": "Tokenwall — local, zero-telemetry PII masking for AI coding agents."
   },
   "plugins": [
     {
-      "name": "airlock",
-      "source": "./plugin/airlock",
-      "description": "Mask PII in everything your AI coding agent reads: a hook masks dev-server/terminal output and blocks reads of secret files (.env, keys); the bundled airlock-mcp proxy masks DB/browser MCP tool results. The agent sees ⟦tokens⟧; you see real values locally. No dependencies."
+      "name": "tokenwall",
+      "source": "./plugin/tokenwall",
+      "description": "Mask PII in the logs/output your AI coding agent reads. The agent sees ⟦tokens⟧; you see real values locally. No dependencies."
     }
   ]
 }

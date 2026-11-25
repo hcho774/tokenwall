@@ -5,7 +5,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/lib/airlock-setup.py\" \"${CLAUDE_PLUGIN_ROOT}\""
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/lib/tokenwall-setup.py\" \"${CLAUDE_PLUGIN_ROOT}\""
           }
         ]
       }
@@ -16,7 +16,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/lib/airlock-pretooluse.py\""
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/lib/tokenwall-pretooluse.py\""
           }
         ]
       }

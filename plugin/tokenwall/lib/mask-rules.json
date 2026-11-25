@@ -1,5 +1,5 @@
 {
-  "_doc": "Single source of truth for Airlock's field-keep policy (DEFAULT-DENY). Both the Python service (app/mask_service.py, loaded at runtime) and the standalone web page (web/airlock-mask.html, inlined by core/sync-rules.mjs) read these rules so their masking output is identical. Match is on the normalized key: lowercase, letters+digits only.",
+  "_doc": "Single source of truth for Tokenwall's field-keep policy (DEFAULT-DENY). Both the Python service (app/mask_service.py, loaded at runtime) and the standalone web page (web/tokenwall-mask.html, inlined by core/sync-rules.mjs) read these rules so their masking output is identical. Match is on the normalized key: lowercase, letters+digits only.",
 
   "core_keep": [
     "date", "order_date", "created_at", "updated_at",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""airlock-mcp — a transparent MCP masking proxy (Airlock for coding agents, channel #2).
+"""tokenwall-mcp — a transparent MCP masking proxy (Tokenwall for coding agents, channel #2).
 
 Put it in front of ANY stdio MCP server (postgres, playwright, filesystem, …). It relays JSON-RPC
 both ways unchanged, EXCEPT it masks PII in tool-call / resource-read RESULTS before they reach the
@@ -7,19 +7,19 @@ agent — so DB rows, scraped pages and file contents arrive at the AI platform 
 real names/emails/phones. The hook (channel #1) already covers terminal/log stdout; this covers the
 MCP tool-result channel the hook can't see (an agent querying your prod DB via a Postgres MCP).
 
-Tokens are the SAME content-keyed scheme as the rest of Airlock, so "Maria Hernandez" in a DB row
+Tokens are the SAME content-keyed scheme as the rest of Tokenwall, so "Maria Hernandez" in a DB row
 masks to the exact token it gets in your logs — events correlate across channels. The token->value
-map stays local (~/.airlock/stream-map.json) so only you can unmask.
+map stays local (~/.tokenwall/stream-map.json) so only you can unmask.
 
-Wrap your existing MCP by prefixing its command with `airlock-mcp --`:
+Wrap your existing MCP by prefixing its command with `tokenwall-mcp --`:
 
   BEFORE  "postgres": {"command":"npx","args":["-y","@modelcontextprotocol/server-postgres","$URL"]}
-  AFTER   "postgres": {"command":"airlock-mcp",
+  AFTER   "postgres": {"command":"tokenwall-mcp",
                        "args":["--","npx","-y","@modelcontextprotocol/server-postgres","$URL"]}
 
-Everything after `--` is the real downstream server; airlock-mcp spawns it and proxies it.
+Everything after `--` is the real downstream server; tokenwall-mcp spawns it and proxies it.
 
-Zero dependencies (stdlib only). Honors ~/.airlock/config.json / .airlock.json (level, keep, mask):
+Zero dependencies (stdlib only). Honors ~/.tokenwall/config.json / .tokenwall.json (level, keep, mask):
 masks DB-style JSON by DEFAULT-DENY field policy (keep dates/amounts/counts/status/descriptive
 names; mask identities, ids, emails, free text), and free-text results with regex + field detection.
 """
@@ -44,11 +44,11 @@ def _find(name, extra=()):
 
 
 def _load_masker():
-    p = _find("airlock-maskstream.py")
+    p = _find("tokenwall-maskstream.py")
     if not p:
-        sys.stderr.write("airlock-mcp: cannot find airlock-maskstream.py (shared engine)\n")
+        sys.stderr.write("tokenwall-mcp: cannot find tokenwall-maskstream.py (shared engine)\n")
         sys.exit(2)
-    spec = importlib.util.spec_from_file_location("airlock_maskstream", p)
+    spec = importlib.util.spec_from_file_location("tokenwall_maskstream", p)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
@@ -97,7 +97,7 @@ def _keep_field(nk, desc=True):
 
 
 def _mask_text(text, mapping, rev, mask_res, keep_res):
-    """Free-text / log result: same per-line masking as airlock-maskstream (KV + regex + strict)."""
+    """Free-text / log result: same per-line masking as tokenwall-maskstream (KV + regex + strict)."""
     out = []
     for line in text.split("\n"):
         vals = []
@@ -175,7 +175,7 @@ def main():
     args = sys.argv[1:]
     down = args[args.index("--") + 1:] if "--" in args else args
     if not down:
-        sys.stderr.write("airlock-mcp: usage: airlock-mcp -- <downstream mcp command ...>\n")
+        sys.stderr.write("tokenwall-mcp: usage: tokenwall-mcp -- <downstream mcp command ...>\n")
         sys.exit(2)
 
     cfg = MS._load_config([])
@@ -199,7 +199,7 @@ def main():
         proc.wait()
         return
 
-    mp = os.path.expanduser("~/.airlock/stream-map.json")
+    mp = os.path.expanduser("~/.tokenwall/stream-map.json")
     os.makedirs(os.path.dirname(mp), exist_ok=True)
     mapping = {}
     if os.path.exists(mp):

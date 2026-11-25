@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Claude Code PreToolUse hook — Airlock for coding agents. Two jobs:
+"""Claude Code PreToolUse hook — Tokenwall for coding agents. Two jobs:
 
 1) MASK dev-server output. PostToolUse can't rewrite tool output, but PreToolUse CAN rewrite the Bash
-   command (hookSpecificOutput.updatedInput), so we append `| airlock-maskstream` to long-running
+   command (hookSpecificOutput.updatedInput), so we append `| tokenwall-maskstream` to long-running
    dev-server / runner commands (yarn/npm/pnpm start|dev|serve, nest, nodemon, ts-node/tsx, node,
    next, vite). One masker runs for the whole process; log reads afterwards see masked content.
 
@@ -11,8 +11,8 @@
    can't be masked (PostToolUse is read-only), so for secret files we DENY the call outright, on
    both the Read tool and Bash (cat/grep/head/… .env). Everything else is left untouched.
 
-Matcher must cover both tools: {"matcher":"Bash|Read", ...}. Config (~/.airlock/config.json or a
-project .airlock.json) may extend/relax the secret list: {"block_files":[...regex], "allow_files":[...]}.
+Matcher must cover both tools: {"matcher":"Bash|Read", ...}. Config (~/.tokenwall/config.json or a
+project .tokenwall.json) may extend/relax the secret list: {"block_files":[...regex], "allow_files":[...]}.
 """
 import json
 import os
@@ -22,20 +22,20 @@ import sys
 
 def _masker_cmd():
     """How to invoke the masker in rewritten commands. Prefer a bundled sibling script (plugin /
-    install layout: airlock-maskstream.py next to this hook, or ../airlock-maskstream.py) via
-    `python3 /abs/path` so no PATH setup is needed; else fall back to the `airlock-maskstream`
+    install layout: tokenwall-maskstream.py next to this hook, or ../tokenwall-maskstream.py) via
+    `python3 /abs/path` so no PATH setup is needed; else fall back to the `tokenwall-maskstream`
     command if the user put it on PATH."""
     here = os.path.dirname(os.path.realpath(__file__))
-    for cand in (os.path.join(here, "airlock-maskstream.py"),
-                 os.path.join(here, "..", "airlock-maskstream.py")):
+    for cand in (os.path.join(here, "tokenwall-maskstream.py"),
+                 os.path.join(here, "..", "tokenwall-maskstream.py")):
         cand = os.path.normpath(cand)
         if os.path.exists(cand):
             return f'python3 "{cand}"'
-    return "airlock-maskstream"
+    return "tokenwall-maskstream"
 
 
 MASKER = _masker_cmd()
-_MARK = "airlock-maskstream"        # identifies a command we've already rewritten (idempotency)
+_MARK = "tokenwall-maskstream"        # identifies a command we've already rewritten (idempotency)
 
 # dev-server / runner starts (long-running, output worth masking)
 _START = re.compile(
@@ -66,8 +66,8 @@ _READ_VERB = re.compile(
 
 
 def _load_cfg():
-    for p in (os.path.join(os.getcwd(), ".airlock.json"),
-              os.path.expanduser("~/.airlock/config.json")):
+    for p in (os.path.join(os.getcwd(), ".tokenwall.json"),
+              os.path.expanduser("~/.tokenwall/config.json")):
         try:
             if os.path.exists(p):
                 return json.load(open(p))
@@ -113,9 +113,9 @@ def _deny(reason):
     }}))
 
 
-_WHY = ("Airlock blocked reading {what} — it's a secret file whose contents (DB passwords, API keys) "
+_WHY = ("Tokenwall blocked reading {what} — it's a secret file whose contents (DB passwords, API keys) "
         "must not reach the AI. Ask the human for the specific value, or use the names only. "
-        "To allow, add it to allow_files in ~/.airlock/config.json.")
+        "To allow, add it to allow_files in ~/.tokenwall/config.json.")
 
 
 def main():
@@ -154,8 +154,8 @@ def main():
         return                                   # not a dev-server start -> leave it
     if re.search(r"\|\s*\S", cmd):
         return                                   # already piped (grep/masker/...) -> don't touch
-    #   `yarn start > /tmp/log 2>&1 &`  ->  `yarn start 2>&1 | airlock-maskstream > /tmp/log &`
-    #   `cd x && yarn start`            ->  `cd x && yarn start 2>&1 | airlock-maskstream`
+    #   `yarn start > /tmp/log 2>&1 &`  ->  `yarn start 2>&1 | tokenwall-maskstream > /tmp/log &`
+    #   `cd x && yarn start`            ->  `cd x && yarn start 2>&1 | tokenwall-maskstream`
     red = re.search(r"(?:\s+2>&1)?\s*(&?>{1,2})\s*(\S+)(?:\s+2>&1)?(\s*&)?\s*$", cmd)
     if red:                                      # redirect to a file -> pipe before the redirect
         before = cmd[:red.start()].rstrip()

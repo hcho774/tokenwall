@@ -4,10 +4,10 @@
 # core/; the plugin ships self-contained copies under lib/. Run this after editing any source.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-LIB="$REPO/plugin/airlock/lib"
-cp "$REPO/app/airlock-maskstream.py"        "$LIB/airlock-maskstream.py"
-cp "$REPO/app/hooks/airlock-pretooluse.py"  "$LIB/airlock-pretooluse.py"
-cp "$REPO/app/hooks/airlock-setup.py"       "$LIB/airlock-setup.py"
-cp "$REPO/app/airlock-mcp.py"               "$LIB/airlock-mcp.py"
+LIB="$REPO/plugin/tokenwall/lib"
+cp "$REPO/app/tokenwall-maskstream.py"        "$LIB/tokenwall-maskstream.py"
+cp "$REPO/app/hooks/tokenwall-pretooluse.py"  "$LIB/tokenwall-pretooluse.py"
+cp "$REPO/app/hooks/tokenwall-setup.py"       "$LIB/tokenwall-setup.py"
+cp "$REPO/app/tokenwall-mcp.py"               "$LIB/tokenwall-mcp.py"
 cp "$REPO/core/mask-rules.json"             "$LIB/mask-rules.json"
-echo "synced plugin/airlock/lib/ from app/ + core/"
+echo "synced plugin/tokenwall/lib/ from app/ + core/"

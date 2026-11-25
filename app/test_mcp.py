@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests for airlock-mcp (the MCP masking proxy). Spawns the proxy in front of fake_mcp.py, drives a
+"""Tests for tokenwall-mcp (the MCP masking proxy). Spawns the proxy in front of fake_mcp.py, drives a
 real JSON-RPC exchange over stdio, and checks: protocol messages pass through untouched; tool-call /
 resource-read results are masked by the shared engine (golden tokens, DEFAULT-DENY field policy).
 Zero external deps. Run: python3 test_mcp.py"""
@@ -23,15 +23,15 @@ def check(name, cond, detail=""):
 
 
 def run(requests, level="standard"):
-    """Pipe the JSON-RPC requests through `airlock-mcp -- python3 fake_mcp.py`; return response dicts
-    keyed by id. HOME is a throwaway dir so we don't touch the real ~/.airlock."""
-    home = tempfile.mkdtemp(prefix="airlock-mcp-test-")
+    """Pipe the JSON-RPC requests through `tokenwall-mcp -- python3 fake_mcp.py`; return response dicts
+    keyed by id. HOME is a throwaway dir so we don't touch the real ~/.tokenwall."""
+    home = tempfile.mkdtemp(prefix="tokenwall-mcp-test-")
     env = dict(os.environ, HOME=home)
     if level != "standard":
-        os.makedirs(os.path.join(home, ".airlock"), exist_ok=True)
-        json.dump({"level": level}, open(os.path.join(home, ".airlock", "config.json"), "w"))
+        os.makedirs(os.path.join(home, ".tokenwall"), exist_ok=True)
+        json.dump({"level": level}, open(os.path.join(home, ".tokenwall", "config.json"), "w"))
     proc = subprocess.run(
-        [sys.executable, os.path.join(HERE, "airlock-mcp.py"), "--",
+        [sys.executable, os.path.join(HERE, "tokenwall-mcp.py"), "--",
          sys.executable, os.path.join(HERE, "fake_mcp.py")],
         input="".join(json.dumps(r) + "\n" for r in requests).encode(),
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, timeout=30)

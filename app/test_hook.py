@@ -8,7 +8,7 @@ import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-HOOK = os.path.join(HERE, "hooks", "airlock-pretooluse.py")
+HOOK = os.path.join(HERE, "hooks", "tokenwall-pretooluse.py")
 _p = _f = 0
 
 
@@ -72,10 +72,10 @@ check("Bash `cat package.json` not touched", bash("cat package.json") is None)
 
 # --- Bash: dev-server masking still works alongside the new logic ---
 r = bash("cd packages/backend/api && yarn start > /tmp/edg234_api.log 2>&1 &")
-check("yarn start rewritten", rewritten(r) and "airlock-maskstream" in rewritten(r), str(rewritten(r)))
+check("yarn start rewritten", rewritten(r) and "tokenwall-maskstream" in rewritten(r), str(rewritten(r)))
 check("redirect preserved", rewritten(r) and "/tmp/edg234_api.log" in rewritten(r))
 r2 = bash("node server.js")
-check("node server.js rewritten", rewritten(r2) and "airlock-maskstream" in rewritten(r2))
+check("node server.js rewritten", rewritten(r2) and "tokenwall-maskstream" in rewritten(r2))
 check("export NODE_ENV not a false secret-deny",
       not is_deny(bash("export NODE_ENV=prod && yarn start")))
 

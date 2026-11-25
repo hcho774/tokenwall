@@ -1,26 +1,26 @@
-# Airlock — local PII masking for AI coding agents
+# Tokenwall — local PII masking for AI coding agents
 
 When you develop *with* an AI coding agent, your real data leaks to the AI platform without you
 typing a thing: the agent tails your dev-server logs, queries your database through an MCP, reads
 your files. Customer names, emails, phone numbers, and the contents of `.env` all flow to the cloud.
 
-**Airlock masks that data locally, before it reaches the AI** — the agent sees stable tokens like
+**Tokenwall masks that data locally, before it reaches the AI** — the agent sees stable tokens like
 `⟦ENTITY-PII-3ab3a8c0⟧`, while you still read the real values on your own machine. It runs as a
 Claude Code plugin (or a one-line installer for any agent). **Zero dependencies, zero telemetry,
 nothing leaves your machine** — it's a few stdlib-Python files you can read end to end.
 
 ```
 log:  customer="Maria Hernandez" phone=415-555-0137 (142ms) 200 OK
-                     │  Airlock (local)
+                     │  Tokenwall (local)
 AI sees: customer="⟦ENTITY-PII-3ab3a8c0⟧" phone=⟦ENTITY-PII-2819e45f⟧ (142ms) 200 OK
 ```
 
 ## Three leak channels, one plugin
 
-| Channel | What leaks | How Airlock covers it |
+| Channel | What leaks | How Tokenwall covers it |
 |---|---|---|
 | **① Terminal / logs** | dev-server stdout the agent monitors | a hook pipes the output through the masker |
-| **② MCP tool results** | DB rows, scraped pages from a Postgres/browser MCP | `airlock-mcp`, a transparent masking proxy you put in front of any MCP server |
+| **② MCP tool results** | DB rows, scraped pages from a Postgres/browser MCP | `tokenwall-mcp`, a transparent masking proxy you put in front of any MCP server |
 | **③ Secret files** | `.env`, keys, credentials read via `Read`/`cat` | the hook **blocks** the read outright (output can't be masked after the fact) |
 
 Everything uses the **same content-keyed tokens**, so `Maria Hernandez` is the same token in a log
@@ -30,16 +30,16 @@ line and in a DB row — events still correlate. The token→value map stays loc
 
 **Claude Code (recommended):**
 ```
-/plugin marketplace add hcho774/airlock
-/plugin install airlock
+/plugin marketplace add hcho774/tokenwall
+/plugin install tokenwall
 ```
 Open a new session and develop as usual — the hook and secret-block activate automatically.
 
 **Any agent / Cursor / plain shell:**
 ```
-git clone https://github.com/hcho774/airlock && cd airlock && ./install.sh
+git clone https://github.com/hcho774/tokenwall && cd tokenwall && ./install.sh
 ```
-Puts `airlock-maskstream` and `airlock-mcp` on your PATH and wires the Claude Code hook. Seconds, no
+Puts `tokenwall-maskstream` and `tokenwall-mcp` on your PATH and wires the Claude Code hook. Seconds, no
 build, no venv. `./install.sh --uninstall` to remove.
 
 ## Use
@@ -48,14 +48,14 @@ Masking the terminal/log channel is automatic once installed. The other pieces:
 
 ```bash
 # see real values locally (the map is private to your machine)
-tail -f /tmp/api.log | airlock-maskstream --unmask
+tail -f /tmp/api.log | tokenwall-maskstream --unmask
 
-# mask a DB/browser MCP: prefix its command in .mcp.json with `airlock-mcp --`
-# "db": { "command": "airlock-mcp",
+# mask a DB/browser MCP: prefix its command in .mcp.json with `tokenwall-mcp --`
+# "db": { "command": "tokenwall-mcp",
 #         "args": ["--","npx","-y","@modelcontextprotocol/server-postgres","$DATABASE_URL"] }
 ```
 
-Config (`~/.airlock/config.json` or a project `.airlock.json`):
+Config (`~/.tokenwall/config.json` or a project `.tokenwall.json`):
 ```json
 { "level": "standard", "keep": ["EDG-\\d+"], "block_files": [], "allow_files": [], "reversible": true }
 ```
@@ -89,7 +89,7 @@ bash   plugin/sync.sh            # re-sync the bundled plugin copies after editi
 
 ## What this does *not* do
 
-Airlock masks **data** (PII, secrets). It does **not** hide your **source code** from the AI — the
+Tokenwall masks **data** (PII, secrets). It does **not** hide your **source code** from the AI — the
 agent must read real code to edit it, and that code goes to the AI platform as normal. If keeping
 source off the cloud is your goal, that needs a local model or a zero-retention agreement, not this.
 
