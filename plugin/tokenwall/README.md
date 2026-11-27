@@ -81,12 +81,21 @@ Relax or extend it in `~/.tokenwall/config.json` (or a project `.tokenwall.json`
 Drop `.tokenwall.json` in your project root (or `~/.tokenwall/config.json`):
 
 ```json
-{ "level": "standard", "keep": ["EDG-\\d+"], "mask": [], "reversible": true }
+{
+  "level": "standard",
+  "keep": ["EDG-\\d+"],
+  "mask": [],
+  "mask_fields": ["memo", "notes"],
+  "keep_fields": ["employeeCode"],
+  "reversible": true
+}
 ```
 
 - `level`: `off` | `standard` | `strict` (strict also scrubs secrets)
-- `keep`: regexes for values to NEVER mask (your ticket IDs, etc.)
-- `mask`: extra regexes to always mask
+- `keep` / `mask`: regexes for **values** to never / always mask (your ticket IDs, etc.)
+- `mask_fields` / `keep_fields`: **field names** to always mask / always keep, overriding the default
+  policy — applies to DB/JSON (MCP proxy) and `key=value` logs. e.g. force-mask a free-text `notes`
+  column, or keep an internal `employeeCode` that would otherwise be masked.
 - `reversible`: keep the local unmask map
 
 Prose-heavy masking (names in free text, not key=value) is available via an optional NER engine —

@@ -22,14 +22,17 @@ def check(name, cond, detail=""):
         print(f"  ✗ {name}" + (f"  — {detail}" if detail else ""))
 
 
-def run(requests, level="standard"):
+def run(requests, level="standard", cfg=None):
     """Pipe the JSON-RPC requests through `tokenwall-mcp -- python3 fake_mcp.py`; return response dicts
     keyed by id. HOME is a throwaway dir so we don't touch the real ~/.tokenwall."""
     home = tempfile.mkdtemp(prefix="tokenwall-mcp-test-")
     env = dict(os.environ, HOME=home)
+    conf = dict(cfg or {})
     if level != "standard":
+        conf["level"] = level
+    if conf:
         os.makedirs(os.path.join(home, ".tokenwall"), exist_ok=True)
-        json.dump({"level": level}, open(os.path.join(home, ".tokenwall", "config.json"), "w"))
+        json.dump(conf, open(os.path.join(home, ".tokenwall", "config.json"), "w"))
     proc = subprocess.run(
         [sys.executable, os.path.join(HERE, "tokenwall-mcp.py"), "--",
          sys.executable, os.path.join(HERE, "fake_mcp.py")],
@@ -90,6 +93,15 @@ check("resource prose kept", "reminder" in notes and "booking" in notes, notes)
 r_off = run(REQS, level="off")
 off_txt = r_off.get(3, {}).get("result", {}).get("content", [{}])[0].get("text", "")
 check("level=off leaves data raw", "Maria Hernandez" in off_txt, off_txt[:80])
+
+# 6) per-field config overrides the default policy
+r_cfg = run(REQS, cfg={"mask_fields": ["serviceName"], "keep_fields": ["customerId"]})
+row_cfg = json.loads(r_cfg.get(3, {}).get("result", {}).get("content", [{}])[0].get("text", "{}"))[0]
+check("mask_fields force-masks a normally-kept field", row_cfg["serviceName"].startswith("⟦ENTITY-PII-"),
+      row_cfg.get("serviceName"))
+check("keep_fields force-keeps a normally-masked field", row_cfg["customerId"] == "cus_8821",
+      row_cfg.get("customerId"))
+check("other fields unchanged by overrides", row_cfg["customerName"] == "⟦ENTITY-PII-3ab3a8c0⟧")
 
 print(f"\n{_p} passed, {_f} failed")
 raise SystemExit(1 if _f else 0)

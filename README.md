@@ -57,9 +57,9 @@ tail -f /tmp/api.log | tokenwall-maskstream --unmask
 
 Config (`~/.tokenwall/config.json` or a project `.tokenwall.json`):
 ```json
-{ "level": "standard", "keep": ["EDG-\\d+"], "block_files": [], "allow_files": [], "reversible": true }
+{ "level": "standard", "keep": ["EDG-\\d+"], "mask_fields": ["notes"], "keep_fields": ["employeeCode"], "block_files": [], "allow_files": [], "reversible": true }
 ```
-`level`: `off` | `standard` | `strict` (strict also scrubs secrets/UUIDs/JWTs in logs).
+`level`: `off` | `standard` | `strict` (strict also scrubs secrets/UUIDs/JWTs in logs). `mask_fields`/`keep_fields` override the default policy per field name (always mask / always keep).
 
 ## How masking decides
 

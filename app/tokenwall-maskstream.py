@@ -50,7 +50,15 @@ _STRICT = [
 _ID_KEY = (r"customer\w*|client\w*|guest\w*|patient\w*|member\w*|username|user|therapist\w*|staff|"
            r"employee|fullname|first_?name|last_?name|name|contact\w*|recipient\w*|sender\w*|email|"
            r"e-?mail|phone\w*|mobile|tel|cell|ssn|dob|dateofbirth|address\w*|holder\w*")
-_KV = re.compile(r'(?i)\b(?:' + _ID_KEY + r')\s*[:=]\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s",;}\])]+))')
+def _build_kv(extra_keys=()):
+    """field-aware key=value matcher. group(1)=key, group(2|3|4)=value. extra_keys adds the user's
+    mask_fields so their values are masked too."""
+    keys = _ID_KEY + "".join("|" + re.escape(k) for k in extra_keys)
+    return re.compile(r'(?i)\b(' + keys + r')\s*[:=]\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s",;}\])]+))')
+
+
+_KV = _build_kv()
+_MASK_FIELDS, _KEEP_FIELDS = set(), set()        # per-user field overrides, set from config in main()
 # tech/log terms that must never be masked — the agent needs them to monitor
 _STOP = {
     "ok", "created", "accepted", "nocontent", "notfound", "badrequest", "unauthorized", "forbidden",
@@ -148,7 +156,9 @@ def _mask_line(text, mapping, rev, mask_res, keep_res, use_ner=False):
     values. Shared by the stream loop and --scrub."""
     vals = []
     for m in _KV.finditer(text):                       # field-aware (reliable for logs)
-        v = m.group(1) or m.group(2) or m.group(3)
+        if _norm(m.group(1) or "") in _KEEP_FIELDS:    # user: always keep this field's value
+            continue
+        v = m.group(2) or m.group(3) or m.group(4)
         if v:
             vals.append(v.strip())
     for r in mask_res:                                 # custom + strict (secrets)
@@ -235,6 +245,10 @@ def main():
     use_ner = "--ner" in args
     keep_res = _compile(cfg.get("keep", []))
     mask_res = _compile(cfg.get("mask", [])) + (_STRICT if level == "strict" else [])
+    global _KV, _MASK_FIELDS, _KEEP_FIELDS           # per-field overrides from config
+    _MASK_FIELDS = {_norm(k) for k in cfg.get("mask_fields", [])}
+    _KEEP_FIELDS = {_norm(k) for k in cfg.get("keep_fields", [])}
+    _KV = _build_kv(cfg.get("mask_fields", []))
 
     if level == "off":
         for line in _lines():

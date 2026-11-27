@@ -24,8 +24,8 @@ def check(name, cond, detail=""):
         print(f"  ✗ {name}" + (f"  — {detail}" if detail else ""))
 
 
-def kv(s):
-    return [(mo.group(1) or mo.group(2) or mo.group(3)) for mo in m._KV.finditer(s)]
+def kv(s):   # group(1)=key, group(2|3|4)=value
+    return [(mo.group(2) or mo.group(3) or mo.group(4)) for mo in m._KV.finditer(s)]
 
 
 # field-aware key=value (reliable for logs; no first-name split)
@@ -82,6 +82,15 @@ un = subprocess.run([sys.executable, os.path.join(HERE, "tokenwall-maskstream.py
                      "--unmask", "--map", os.path.join(d, "m.json")],
                     input=scrubbed.encode(), capture_output=True, timeout=20).stdout.decode()
 check("scrub is reversible", "Maria Hernandez" in un and "maria.h@gmail.com" in un)
+
+# per-field config: keep_fields force-keeps, mask_fields force-masks (and adds non-identity keys)
+m._KEEP_FIELDS, m._MASK_FIELDS = {"username"}, {"memo"}
+m._KV = m._build_kv(["memo"])
+out = m._mask_line('username=admin memo="call Bob" customer="Jane Doe"', {}, {}, [], [])
+check("keep_fields keeps 'username' value", "admin" in out, out)
+check("mask_fields masks 'memo' value", "call Bob" not in out and "⟦" in out, out)
+check("default policy still masks customer", "Jane Doe" not in out, out)
+m._KEEP_FIELDS, m._MASK_FIELDS, m._KV = set(), set(), m._build_kv()   # reset for isolation
 
 print(f"\n{_p} passed, {_f} failed")
 raise SystemExit(1 if _f else 0)

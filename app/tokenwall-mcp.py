@@ -77,13 +77,19 @@ def _load_rules():
 
 
 _CORE, _DESC, _BASES, _SUF, _BLK = _load_rules()
+_MASK_FIELDS, _KEEP_FIELDS = set(), set()        # per-user overrides, set from config in main()
 
 
 def _keep_field(nk, desc=True):
     """DEFAULT-DENY field policy (identical to the Data tab / mask_service._keep_field): show a field
     only if it's a known non-personal analysis dimension — CORE (dates/amounts/counts/status), a safe
     analysis suffix (~Date/~Status/~Type, not birth/dob), or DESCRIPTIVE (product/room/service names,
-    categories, places). Everything else (names, emails, ids, free text, unknown) is masked."""
+    categories, places). Everything else (names, emails, ids, free text, unknown) is masked. User
+    config wins: keep_fields always show, mask_fields always mask (match on the normalized key)."""
+    if nk in _KEEP_FIELDS:                        # user override: always keep this field
+        return True
+    if nk in _MASK_FIELDS:                        # user override: always mask this field
+        return False
     if nk in _CORE:
         return True
     if nk.endswith(_SUF) and not any(b in nk for b in _BLK):
@@ -183,6 +189,9 @@ def main():
     reversible = cfg.get("reversible", True)
     keep_res = MS._compile(cfg.get("keep", []))
     mask_res = MS._compile(cfg.get("mask", [])) + (MS._STRICT if level == "strict" else [])
+    global _MASK_FIELDS, _KEEP_FIELDS            # per-field overrides from config
+    _MASK_FIELDS = {_normk(k) for k in cfg.get("mask_fields", [])}
+    _KEEP_FIELDS = {_normk(k) for k in cfg.get("keep_fields", [])}
 
     proc = subprocess.Popen(down, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=sys.stderr)
 
